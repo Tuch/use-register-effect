@@ -1,0 +1,178 @@
+import {act, StrictMode} from 'react';
+import {createRoot} from 'react-dom/client';
+import {renderToString} from 'react-dom/server';
+import {describe, expect, it, vi} from 'vitest';
+import {type RegisterEffect, useRegisterEffect} from 'use-register-effect';
+
+type LogContext = {name: string; log: (entry: string) => void};
+
+const logEffect = (context: LogContext) => (id: number) => {
+  context.log(`run ${id} with ${context.name}`);
+
+  return () => context.log(`clean ${id} with ${context.name}`);
+};
+
+function mountLogger() {
+  const entries: string[] = [];
+  const registerEffects: RegisterEffect<LogContext>[] = [];
+  const root = createRoot(document.createElement('div'));
+
+  function Logger({name, id}: {name: string; id: number}) {
+    const registerEffect = useRegisterEffect<LogContext>({
+      name,
+      log: entry => entries.push(entry),
+    });
+    registerEffects.push(registerEffect);
+    registerEffect(logEffect, [id]);
+
+    return null;
+  }
+
+  return {
+    entries,
+    registerEffects,
+    render: (name: string, id: number) =>
+      act(() => root.render(<Logger name={name} id={id} />)),
+    unmount: () => act(() => root.unmount()),
+  };
+}
+
+describe('useRegisterEffect', () => {
+  it('does not re-run when only the context changes', () => {
+    const {entries, render} = mountLogger();
+
+    render('first', 1);
+    render('second', 1);
+
+    expect(entries).toEqual(['run 1 with first']);
+  });
+
+  it('re-runs with the latest context when an argument changes', () => {
+    const {entries, render} = mountLogger();
+
+    render('first', 1);
+    render('second', 1);
+    render('third', 2);
+
+    expect(entries).toEqual([
+      'run 1 with first',
+      'clean 1 with first',
+      'run 2 with third',
+    ]);
+  });
+
+  it('cleans up on unmount', () => {
+    const {entries, render, unmount} = mountLogger();
+
+    render('first', 1);
+    unmount();
+
+    expect(entries).toEqual(['run 1 with first', 'clean 1 with first']);
+  });
+
+  it('re-runs only the effect whose arguments changed', () => {
+    const log = vi.fn();
+    const root = createRoot(document.createElement('div'));
+
+    function TwoEffects({a, b}: {a: number; b: number}) {
+      const registerEffect = useRegisterEffect({name: 'shared', log});
+      registerEffect(logEffect, [a]);
+      registerEffect(logEffect, [b]);
+
+      return null;
+    }
+
+    act(() => root.render(<TwoEffects a={1} b={10} />));
+    log.mockClear();
+    act(() => root.render(<TwoEffects a={1} b={20} />));
+
+    expect(log.mock.calls).toEqual([
+      ['clean 10 with shared'],
+      ['run 20 with shared'],
+    ]);
+  });
+
+  it('runs once when the arguments are empty', () => {
+    const start = vi.fn();
+    const startEffect = (context: {start: () => void}) => () => context.start();
+    const root = createRoot(document.createElement('div'));
+
+    function Starter({label}: {label: string}) {
+      useRegisterEffect({start})(startEffect, []);
+
+      return <p>{label}</p>;
+    }
+
+    act(() => root.render(<Starter label="first" />));
+    act(() => root.render(<Starter label="second" />));
+
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs, cleans up and runs again on mount in Strict Mode', () => {
+    const log = vi.fn();
+    const root = createRoot(document.createElement('div'));
+
+    function Logger() {
+      useRegisterEffect({name: 'strict', log})(logEffect, [1]);
+
+      return null;
+    }
+
+    act(() =>
+      root.render(
+        <StrictMode>
+          <Logger />
+        </StrictMode>,
+      ),
+    );
+
+    expect(log.mock.calls).toEqual([
+      ['run 1 with strict'],
+      ['clean 1 with strict'],
+      ['run 1 with strict'],
+    ]);
+  });
+
+  it('ignores a return value that is not a cleanup function', () => {
+    const save: (id: number) => void = vi.fn(() => 'saved');
+    const saveEffect = (context: {save: typeof save}) => (id: number) =>
+      context.save(id);
+    const root = createRoot(document.createElement('div'));
+
+    function Saver() {
+      useRegisterEffect({save})(saveEffect, [1]);
+
+      return null;
+    }
+
+    act(() => root.render(<Saver />));
+
+    expect(() => act(() => root.unmount())).not.toThrow();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a new function on every render, so React Compiler never skips a registered effect', () => {
+    const {registerEffects, render} = mountLogger();
+
+    render('first', 1);
+    render('first', 1);
+
+    expect(new Set(registerEffects).size).toBe(registerEffects.length);
+  });
+
+  it('renders on the server without running effects or warnings', () => {
+    const consoleError = vi.spyOn(console, 'error');
+    const log = vi.fn();
+
+    function Logger() {
+      useRegisterEffect({name: 'server', log})(logEffect, [1]);
+
+      return <p>ready</p>;
+    }
+
+    expect(renderToString(<Logger />)).toBe('<p>ready</p>');
+    expect(log).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+});
