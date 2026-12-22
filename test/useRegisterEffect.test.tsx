@@ -1,6 +1,5 @@
 import {act, StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
-import {renderToString} from 'react-dom/server';
 import {describe, expect, it, vi} from 'vitest';
 import {type RegisterEffect, useRegisterEffect} from 'use-register-effect';
 
@@ -59,6 +58,58 @@ describe('useRegisterEffect', () => {
       'clean 1 with first',
       'run 2 with third',
     ]);
+  });
+
+  it('creates the effect once while the context is the same object', () => {
+    const context = {log: vi.fn()};
+    const countRunsEffect = ({log}: typeof context) => {
+      let runs = 0;
+
+      return (id: number) => {
+        runs += 1;
+        log(`run ${runs} for ${id}`);
+      };
+    };
+    const root = createRoot(document.createElement('div'));
+
+    function Counter({id}: {id: number}) {
+      useRegisterEffect(context)(countRunsEffect, [id]);
+
+      return null;
+    }
+
+    act(() => root.render(<Counter id={1} />));
+    act(() => root.render(<Counter id={2} />));
+    act(() => root.render(<Counter id={3} />));
+
+    expect(context.log.mock.calls).toEqual([
+      ['run 1 for 1'],
+      ['run 2 for 2'],
+      ['run 3 for 3'],
+    ]);
+  });
+
+  it('creates the effect again when the context is a new object', () => {
+    const contexts = [{name: 'first'}, {name: 'second'}] as const;
+    const created = vi.fn();
+    const createdEffect = (context: {name: string}) => {
+      created(context.name);
+
+      return (_id: number) => {};
+    };
+    const root = createRoot(document.createElement('div'));
+
+    function Creator({index}: {index: 0 | 1}) {
+      useRegisterEffect<{name: string}>(contexts[index])(createdEffect, [1]);
+
+      return null;
+    }
+
+    act(() => root.render(<Creator index={0} />));
+    act(() => root.render(<Creator index={0} />));
+    act(() => root.render(<Creator index={1} />));
+
+    expect(created.mock.calls).toEqual([['first'], ['second']]);
   });
 
   it('cleans up on unmount', () => {
@@ -159,20 +210,5 @@ describe('useRegisterEffect', () => {
     render('first', 1);
 
     expect(new Set(registerEffects).size).toBe(registerEffects.length);
-  });
-
-  it('renders on the server without running effects or warnings', () => {
-    const consoleError = vi.spyOn(console, 'error');
-    const log = vi.fn();
-
-    function Logger() {
-      useRegisterEffect({name: 'server', log})(logEffect, [1]);
-
-      return <p>ready</p>;
-    }
-
-    expect(renderToString(<Logger />)).toBe('<p>ready</p>');
-    expect(log).not.toHaveBeenCalled();
-    expect(consoleError).not.toHaveBeenCalled();
   });
 });

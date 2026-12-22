@@ -6,7 +6,7 @@ Write React effects as plain functions: what they use goes in the context, what 
 npm install use-register-effect
 ```
 
-React 18 or later. No dependencies, 0.2 kB gzipped.
+React 18 or later. No dependencies, 0.3 kB gzipped.
 
 ## Example
 
@@ -69,6 +69,7 @@ it('closes the connection on cleanup', () => {
 - **Context**: setters, refs, callbacks, services. A change here does not re-run the effect.
 - **Arguments**: every value that should re-run the effect. They are its dependency array, compared with `Object.is`.
 - An effect sees the context of the render that started it, as a `useEffect` closure does.
+- The outer function, `context => …`, is called again only when the context object or the effect function changes. Pass the same object, such as a store or a client, and what the outer function creates lives between runs. A context built during render, as in the example, calls it on every render, so do the work in the inner function.
 - Call `registerEffect` at the top level of the component, like any hook.
 - Declare effects at module level. A new effect function alone does not cause a re-run.
 
