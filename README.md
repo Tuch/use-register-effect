@@ -120,8 +120,8 @@ export const autosaveEffect =
 ## Weaknesses
 
 - **Lint does not check the context.** If an effect reads a changing value from it, the effect does not re-run and `exhaustive-deps` stays silent. Pass that value as an argument.
-- **Lint does not catch a conditional `registerEffect`.** The name does not start with `use`, so `rules-of-hooks` skips it. React reports the changed hook order at runtime.
-- **React Compiler does not cache an object or array built during render and passed in the arguments.** The effect re-runs on every render, as it would without the compiler. Pass primitives or wrap the value in `useMemo`.
+- **The React lint rules do not catch a conditional `registerEffect`.** The name does not start with `use`, so `rules-of-hooks` skips it. The [`top-level-call`](#lint-rules) rule reports it.
+- **React Compiler does not cache an object or array built during render and passed in the arguments.** The effect re-runs on every render, as it would without the compiler. Pass primitives or wrap the value in `useMemo`. The [`stable-args`](#lint-rules) rule reports the common cases.
 - **More code for small effects.** A one-line effect becomes a function, a context and a registration.
 
 ## When not to use it
@@ -130,6 +130,22 @@ export const autosaveEffect =
 - The code responds to a click or a submit: put it in the event handler.
 - You only need the latest props inside one effect: React 19.2 has [`useEffectEvent`](https://react.dev/reference/react/useEffectEvent), which lint understands.
 - The effect must run before paint: use `useLayoutEffect`. This library wraps `useEffect` only.
+
+## Lint rules
+
+For ESLint 8.57 or later with a flat config:
+
+```js
+// eslint.config.js
+import {recommended} from 'use-register-effect/eslint';
+
+export default [recommended];
+```
+
+- **`top-level-call`** reports `registerEffect` in a condition, a loop or a nested function, or after an early return.
+- **`stable-args`** reports arguments that are new on every render, such as `[{id}]`, `[items ?? []]` or a function declared in the component.
+
+Both follow the variable that holds the result of `useRegisterEffect`, whatever its name. They do not follow it into another function or file.
 
 ## Ban direct `useEffect`
 
