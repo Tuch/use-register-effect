@@ -2,6 +2,7 @@ import type {ESLint, Linter, Rule, Scope} from 'eslint';
 
 type AnyNode = {type: string};
 type Call = Extract<Rule.Node, {type: 'CallExpression'}>;
+type ArrayLiteral = Extract<Rule.Node, {type: 'ArrayExpression'}>;
 
 const FUNCTIONS = new Set([
   'FunctionDeclaration',
@@ -28,7 +29,8 @@ const NEW_VALUES = new Set([
   'JSXFragment',
 ]);
 
-const TYPE_ONLY_WRAPPERS = new Set([
+const VALUE_WRAPPERS = new Set([
+  'ChainExpression',
   'TSAsExpression',
   'TSSatisfiesExpression',
   'TSNonNullExpression',
@@ -39,11 +41,19 @@ const COPYING_ARRAY_METHODS = new Set(['map', 'filter', 'flatMap']);
 const isNode = (value: unknown): value is AnyNode =>
   typeof value === 'object' && value !== null && 'type' in value;
 
+const isArrayLiteral = (node: AnyNode | undefined): node is ArrayLiteral =>
+  node?.type === 'ArrayExpression';
+
 const childOf = (node: AnyNode, key: string): AnyNode | undefined => {
   const child: unknown = Reflect.get(node, key);
 
   return isNode(child) ? child : undefined;
 };
+
+const unwrap = (node: AnyNode | undefined): AnyNode | undefined =>
+  node && VALUE_WRAPPERS.has(node.type)
+    ? unwrap(childOf(node, 'expression'))
+    : node;
 
 const nameOf = (node: AnyNode | undefined): unknown =>
   node?.type === 'Identifier' ? Reflect.get(node, 'name') : undefined;
@@ -74,7 +84,7 @@ function findRegisterEffect(
 
   return definition?.type === 'Variable' &&
     definition.node.init &&
-    isUseRegisterEffectCall(definition.node.init)
+    isUseRegisterEffectCall(unwrap(definition.node.init))
     ? variable
     : undefined;
 }
@@ -99,14 +109,10 @@ function returnsBefore(
   position: number,
   visitorKeys: Record<string, string[]>,
 ): boolean {
-  const start: unknown = Reflect.get(node, 'range')?.[0];
-
-  if (typeof start !== 'number' || start >= position) {
-    return false;
-  }
-
   if (node.type === 'ReturnStatement') {
-    return true;
+    const end: unknown = Reflect.get(node, 'range')?.[1];
+
+    return typeof end === 'number' && end <= position;
   }
 
   return (visitorKeys[node.type] ?? [])
@@ -149,7 +155,7 @@ const topLevelCall: Rule.RuleModule = {
         child = child.parent;
       }
 
-      if (child !== componentScope.block) {
+      if (child !== componentScope.variableScope.block) {
         return 'nested';
       }
 
@@ -184,7 +190,9 @@ const topLevelCall: Rule.RuleModule = {
   },
 };
 
-function createsNewValue(node: AnyNode | undefined): boolean {
+function createsNewValue(wrappedNode: AnyNode | undefined): boolean {
+  const node = unwrap(wrappedNode);
+
   if (!node) {
     return false;
   }
@@ -193,14 +201,11 @@ function createsNewValue(node: AnyNode | undefined): boolean {
     return true;
   }
 
-  if (TYPE_ONLY_WRAPPERS.has(node.type)) {
-    return createsNewValue(childOf(node, 'expression'));
-  }
-
   switch (node.type) {
     case 'LogicalExpression':
       return (
-        createsNewValue(childOf(node, 'left')) ||
+        (Reflect.get(node, 'operator') !== '&&' &&
+          createsNewValue(childOf(node, 'left'))) ||
         createsNewValue(childOf(node, 'right'))
       );
     case 'ConditionalExpression':
@@ -220,10 +225,13 @@ function createsNewValue(node: AnyNode | undefined): boolean {
   }
 }
 
-function isRecreatedOnRender(variable: Scope.Variable | undefined): boolean {
+function isRecreatedOnRender(
+  variable: Scope.Variable | undefined,
+  scope: Scope.Scope,
+): boolean {
   const definition = variable?.defs[0];
 
-  if (!definition || !variable || !isInsideFunction(variable.scope)) {
+  if (!definition || !variable || !isDeclaredInSameFunction(variable, scope)) {
     return false;
   }
 
@@ -244,10 +252,13 @@ function isRecreatedOnRender(variable: Scope.Variable | undefined): boolean {
   return createsNewValue(defaultValue ?? initialValue);
 }
 
-function isInsideFunction(scope: Scope.Scope | null): boolean {
+function isDeclaredInSameFunction(
+  variable: Scope.Variable,
+  scope: Scope.Scope,
+): boolean {
   return (
-    scope !== null &&
-    (scope.type === 'function' || isInsideFunction(scope.upper))
+    scope.variableScope.type === 'function' &&
+    variable.scope.variableScope === scope.variableScope
   );
 }
 
@@ -267,10 +278,10 @@ const stableArgs: Rule.RuleModule = {
     return {
       CallExpression(call) {
         const scope = sourceCode.getScope(call);
-        const args = call.arguments[1];
+        const args = unwrap(call.arguments[1]);
 
         if (
-          args?.type !== 'ArrayExpression' ||
+          !isArrayLiteral(args) ||
           !(
             isUseRegisterEffectCall(call.callee) ||
             findRegisterEffect(call, scope)
@@ -284,7 +295,7 @@ const stableArgs: Rule.RuleModule = {
             arg &&
             (createsNewValue(arg) ||
               (arg.type === 'Identifier' &&
-                isRecreatedOnRender(findVariable(scope, arg.name))))
+                isRecreatedOnRender(findVariable(scope, arg.name), scope)))
           ) {
             report({node: arg, messageId: 'unstable'});
           }

@@ -146,7 +146,7 @@ export default [recommended];
 - **`top-level-call`** reports `registerEffect` in a condition, a loop or a nested function, or after an early return.
 - **`stable-args`** reports arguments that are new on every render, such as `[{id}]`, `[items ?? []]` or a function declared in the component.
 
-Both follow the variable that holds the result of `useRegisterEffect`, whatever its name. They do not follow it into another function or file.
+Both follow the variable that holds the result of `useRegisterEffect`, whatever its name. They do not follow it into another function or file, and `stable-args` does not see a new value that a helper function returns.
 
 ## Ban direct `useEffect`
 

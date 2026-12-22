@@ -37,6 +37,10 @@ ruleTester.run('top-level-call', getRule('top-level-call'), {
       'const format = () => { return id; }; registerEffect(effect, [id]);',
     ),
     'const useThing = id => { const register = useRegisterEffect({}); register(effect, [id]); };',
+    inComponent('return registerEffect(effect, [id]);'),
+    inComponent('if (registerEffect(effect, [id])) {}'),
+    inComponent('registerEffect(effect, [id]) && enabled;'),
+    'function Component() { { const register = useRegisterEffect({}); register(effect, []); } }',
     'function run(registerEffect, on) { if (on) registerEffect(effect, []); }',
   ],
   invalid: [
@@ -47,18 +51,23 @@ ruleTester.run('top-level-call', getRule('top-level-call'), {
       'enabled ? registerEffect(effect, [id]) : null;',
       'for (const item of id) registerEffect(effect, [item]);',
       'while (enabled) registerEffect(effect, [id]);',
+      'for (let i = 0; i < id; i++) registerEffect(effect, [i]);',
+      'for (const key in id) registerEffect(effect, [key]);',
+      'do { registerEffect(effect, [id]); } while (enabled);',
       'switch (id) { case 1: registerEffect(effect, [id]); }',
       'try {} catch { registerEffect(effect, [id]); }',
     ].map(body => ({
       code: inComponent(body),
       errors: [{messageId: 'conditional'}],
     })),
-    {
-      code: inComponent(
-        'const onClick = () => { registerEffect(effect, [id]); };',
-      ),
+    ...[
+      'const onClick = () => { registerEffect(effect, [id]); };',
+      'const onClick = function () { registerEffect(effect, [id]); };',
+      'function onClick() { registerEffect(effect, [id]); }',
+    ].map(body => ({
+      code: inComponent(body),
       errors: [{messageId: 'nested'}],
-    },
+    })),
     {
       code: inComponent('if (!id) return null; registerEffect(effect, [id]);'),
       errors: [{messageId: 'afterReturn'}],
@@ -79,6 +88,13 @@ ruleTester.run('stable-args', getRule('stable-args'), {
     inComponent('registerEffect(effect, [page]);', '{page = 1}'),
     `const options = {}; ${inComponent('registerEffect(effect, [options]);')}`,
     inComponent('other(effect, [{id}]);'),
+    inComponent('registerEffect(effect, [id.map(String).join()]);'),
+    inComponent('registerEffect(effect, [id.filter(Boolean) && enabled]);'),
+    inComponent('registerEffect(effect, [, id]);'),
+    inComponent(
+      'const {value} = {value: id}; registerEffect(effect, [value]);',
+    ),
+    `const outer = () => { const user = {id: 1}; const save = () => {}; ${inComponent('registerEffect(effect, [user, save]);')} };`,
   ],
   invalid: [
     ...[
@@ -90,6 +106,17 @@ ruleTester.run('stable-args', getRule('stable-args'), {
       'id ?? []',
       'enabled ? id : {}',
       'id.map(String)',
+      '<></>',
+      'function () {}',
+      'class {}',
+      '[] ?? id',
+      '{} || id',
+      'enabled && {id}',
+      'enabled ? {} : id',
+      'id.filter(Boolean)',
+      'id.flatMap(String)',
+      'id?.map(String)',
+      'id?.rows.map(String)',
     ].map(arg => ({
       code: inComponent(`registerEffect(effect, [${arg}]);`),
       errors: [{messageId: 'unstable'}],
