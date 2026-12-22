@@ -69,7 +69,7 @@ it('closes the connection on cleanup', () => {
 - **Context**: setters, refs, callbacks, services. A change here does not re-run the effect.
 - **Arguments**: every value that should re-run the effect. They are its dependency array, compared with `Object.is`.
 - An effect sees the context of the render that started it, as a `useEffect` closure does.
-- The outer function, `context => …`, is called again only when the context object or the effect function changes. Pass the same object, such as a store or a client, and what the outer function creates lives between runs. A context built during render, as in the example, calls it on every render, so do the work in the inner function.
+- The outer function, `context => …`, is called again only when the context object or the effect function changes. With the same object, what the outer function creates lives between runs. With a context built during render, as in the example, it is called on every render, so do the work in the inner function.
 - Call `registerEffect` at the top level of the component, like any hook.
 - Declare effects at module level. A new effect function alone does not cause a re-run.
 
@@ -111,6 +111,23 @@ export const autosaveEffect =
   };
 ```
 
+**Remember something between runs.** Pass the same context object on every render, such as one created at module level.
+
+```ts
+export const trackNavigationEffect = (context: {
+  track: (from: string, to: string) => void;
+}) => {
+  let previousPage: string | undefined;
+
+  return (page: string) => {
+    if (previousPage !== undefined) {
+      context.track(previousPage, page);
+    }
+    previousPage = page;
+  };
+};
+```
+
 ## Strengths
 
 - Effects are tested as functions: pass a context, call, assert.
@@ -146,7 +163,7 @@ export default [recommended];
 - **`top-level-call`** reports `registerEffect` in a condition, a loop or a nested function, or after an early return.
 - **`stable-args`** reports arguments that are new on every render, such as `[{id}]`, `[items ?? []]` or a function declared in the component.
 
-Both follow the variable that holds the result of `useRegisterEffect`, whatever its name. They do not follow it into another function or file, and `stable-args` does not see a new value that a helper function returns.
+Both follow the variable that holds the result of `useRegisterEffect`, whatever its name. They do not follow it into another function or file. `stable-args` does not see a new value that a helper function returns, or an argument list kept in a variable.
 
 ## Ban direct `useEffect`
 

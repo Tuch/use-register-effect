@@ -3,6 +3,7 @@ import {
   autosaveEffect,
   playbackEffect,
   reportChangeEffect,
+  trackNavigationEffect,
 } from '../examples/useCases';
 
 describe('reportChangeEffect', () => {
@@ -48,5 +49,21 @@ describe('autosaveEffect', () => {
     vi.advanceTimersByTime(500);
 
     expect(save.mock.calls).toEqual([['second']]);
+  });
+});
+
+describe('trackNavigationEffect', () => {
+  it('reports the previous page from the second run on', () => {
+    const track = vi.fn();
+    const run = trackNavigationEffect({track});
+
+    run('home');
+    run('cart');
+    run('checkout');
+
+    expect(track.mock.calls).toEqual([
+      ['home', 'cart'],
+      ['cart', 'checkout'],
+    ]);
   });
 });

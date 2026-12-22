@@ -19,3 +19,16 @@ export const autosaveEffect =
 
     return () => clearTimeout(timer);
   };
+
+export const trackNavigationEffect = (context: {
+  track: (from: string, to: string) => void;
+}) => {
+  let previousPage: string | undefined;
+
+  return (page: string) => {
+    if (previousPage !== undefined) {
+      context.track(previousPage, page);
+    }
+    previousPage = page;
+  };
+};
