@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.6
+
+- The unpacked package is 28 kB instead of 220 kB: since 0.2.4 its types included a copy of ESLint's types.
+- ESLint is an optional peer dependency again, now with any version, so npm still installs the package next to an older ESLint.
+
 ## 0.2.5
 
 - `stable-args` also reports a variable built during render when the argument list has it with a type assertion, such as `[value!]` or `[value as Filters]`.
