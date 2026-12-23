@@ -6,7 +6,7 @@ Write React effects as plain functions: what they use goes in the context, what 
 npm install use-register-effect
 ```
 
-React 18 or later. No dependencies, 0.3 kB gzipped.
+React 18 or later. No dependencies, 0.3 kB gzipped. Changes in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Example
 
@@ -69,7 +69,8 @@ it('closes the connection on cleanup', () => {
 - **Context**: setters, refs, callbacks, services. A change here does not re-run the effect.
 - **Arguments**: every value that should re-run the effect. They are its dependency array, compared with `Object.is`.
 - An effect sees the context of the render that started it, as a `useEffect` closure does.
-- The outer function, `context => …`, is called again only when the context object or the effect function changes. With the same object, what the outer function creates lives between runs. With a context built during render, as in the example, it is called on every render, so do the work in the inner function.
+- The outer function, `context => …`, is called again when the context object or the effect function changes. With the same object, what the outer function creates lives between runs. A context built during render, as in the example, is a new object on every render unless React Compiler caches it, so do the work in the inner function.
+- React also calls the outer function again, with the same context, when it hides and re-shows the component (Suspense, Activity) and on the double mount in Strict Mode. What the outer function created before is lost. Keep anything that must survive in a ref or in the context.
 - Call `registerEffect` at the top level of the component, like any hook.
 - Declare effects at module level. A new effect function alone does not cause a re-run.
 
@@ -111,7 +112,7 @@ export const autosaveEffect =
   };
 ```
 
-**Remember something between runs.** Pass the same context object on every render, such as one created at module level.
+**Remember something between runs.** Pass the same context object on every render, such as one created at module level. What the effect remembers is lost when React hides and re-shows the component; if it must survive, keep it in a ref or in the context.
 
 ```ts
 export const trackNavigationEffect = (context: {
@@ -140,6 +141,7 @@ export const trackNavigationEffect = (context: {
 - **Lint does not check the context.** If an effect reads a changing value from it, the effect does not re-run and `exhaustive-deps` stays silent. Pass that value as an argument.
 - **The React lint rules do not catch a conditional `registerEffect`.** The name does not start with `use`, so `rules-of-hooks` skips it. The [`top-level-call`](#lint-rules) rule reports it.
 - **React Compiler does not cache an object or array built during render and passed in the arguments.** The effect re-runs on every render, as it would without the compiler. Pass primitives or wrap the value in `useMemo`. The [`stable-args`](#lint-rules) rule reports the common cases.
+- **The outer function can run later.** Where `window` does not exist when the package is imported (a worker, a test that creates the DOM later), it runs in `useEffect`, right before the inner one, not in the layout phase.
 - **More code for small effects.** A one-line effect becomes a function, a context and a registration.
 
 ## When not to use it

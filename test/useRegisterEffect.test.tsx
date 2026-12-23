@@ -1,4 +1,4 @@
-import {act, StrictMode} from 'react';
+import {act, StrictMode, Suspense} from 'react';
 import {createRoot} from 'react-dom/client';
 import {describe, expect, it, vi} from 'vitest';
 import {type RegisterEffect, useRegisterEffect} from 'use-register-effect';
@@ -111,6 +111,76 @@ describe('useRegisterEffect', () => {
 
     expect(created.mock.calls).toEqual([['first'], ['second']]);
   });
+
+  it('creates the effect again, without running it, when Suspense re-shows the component', async () => {
+    const context = {log: vi.fn()};
+    const countRunsEffect = ({log}: typeof context) => {
+      let runs = 0;
+      log('create');
+
+      return (id: number) => {
+        runs += 1;
+        log(`run ${runs} for ${id}`);
+
+        return () => log(`clean ${id}`);
+      };
+    };
+    const pending = new Promise<void>(() => {});
+    const root = createRoot(document.createElement('div'));
+
+    function Counter({id}: {id: number}) {
+      useRegisterEffect(context)(countRunsEffect, [id]);
+
+      return null;
+    }
+
+    function Sibling({suspended}: {suspended: boolean}) {
+      if (suspended) {
+        throw pending;
+      }
+
+      return null;
+    }
+
+    const render = async (id: number, suspended: boolean) => {
+      context.log.mockClear();
+      await act(async () =>
+        root.render(
+          <Suspense fallback="Loading">
+            <Counter id={id} />
+            <Sibling suspended={suspended} />
+          </Suspense>,
+        ),
+      );
+
+      return context.log.mock.calls.flat();
+    };
+
+    expect(await render(1, false)).toEqual(['create', 'run 1 for 1']);
+    expect(await render(1, true)).toEqual([]);
+    expect(await render(1, false)).toEqual(['create']);
+    expect(await render(2, false)).toEqual(['clean 1', 'run 1 for 2']);
+  });
+
+  it.each([false, 0, '', null, undefined])(
+    'skips an outer function that returns %j',
+    value => {
+      const outer = vi.fn(() => value);
+      // TypeScript rejects such an effect, plain JavaScript does not.
+      const skippedEffect = outer as unknown as () => () => void;
+      const root = createRoot(document.createElement('div'));
+
+      function Skipper() {
+        useRegisterEffect({})(skippedEffect, []);
+
+        return null;
+      }
+
+      expect(() => act(() => root.render(<Skipper />))).not.toThrow();
+      expect(() => act(() => root.unmount())).not.toThrow();
+      expect(outer).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('cleans up on unmount', () => {
     const {entries, render, unmount} = mountLogger();

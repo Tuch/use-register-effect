@@ -26,7 +26,11 @@ export function useRegisterEffect<Context>(
     }, [effect, context]);
 
     useEffect(() => {
-      const cleanup = runRef.current?.(...args);
+      if (!runRef.current) {
+        return;
+      }
+
+      const cleanup = runRef.current(...args);
 
       return typeof cleanup === 'function' ? cleanup : undefined;
     }, args);

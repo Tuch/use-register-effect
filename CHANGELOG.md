@@ -1,0 +1,41 @@
+# Changelog
+
+## 0.2.4
+
+- An outer function that returns `false`, `0` or `''` is skipped. Before, it threw a `TypeError`.
+- ESLint is no longer a peer dependency, so npm installs the package next to any ESLint version. The lint rules still need ESLint 8.57 or later.
+- The README now says when React calls the outer function again with the same context, that what it created is lost then, and that it runs in `useEffect` where `window` does not exist at import.
+
+## 0.2.3
+
+- Documentation only: a README example that remembers something between runs, and one more limit of `stable-args`.
+
+## 0.2.2
+
+- Both lint rules follow `useRegisterEffect(…)` through a type assertion.
+- `stable-args` also reports `items?.map(…)` and values inside an argument list with a type assertion, such as `[{id}] as const`.
+- `stable-args` no longer reports a value declared in a function around the component, or a new array on the left of `&&`.
+- `top-level-call` no longer reports `return registerEffect(…)`, or a `useRegisterEffect` and its calls in a nested block.
+
+## 0.2.1
+
+This version changes when the outer function, `context => …`, is called.
+
+- **From 0.1.0 to 0.2.0** it was called right before every run of the effect, so whatever it created was lost before the next run.
+- **Since 0.2.1** it is called in the layout phase, on mount and when the context object or the effect function changes. With the same context object, what it creates lives between runs.
+- With a context built during render, that means every render, even if the arguments did not change. Work done in the outer function now runs that often: move it to the inner function.
+- When the inner function runs has not changed.
+- An outer function that returns `undefined` or `null` is skipped. Before, it threw a `TypeError`.
+
+## 0.2.0
+
+- ESLint rules `top-level-call` and `stable-args`, and a `recommended` config, in `use-register-effect/eslint`.
+- ESLint 8.57 or later is an optional peer dependency, so npm refuses to install the package next to an older ESLint.
+
+## 0.1.1
+
+- No changes. The code is the same as in 0.1.0.
+
+## 0.1.0
+
+- First release: `useRegisterEffect`.
