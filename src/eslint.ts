@@ -291,11 +291,13 @@ const stableArgs: Rule.RuleModule = {
         }
 
         for (const arg of args.elements) {
+          const name = nameOf(unwrap(arg ?? undefined));
+
           if (
             arg &&
             (createsNewValue(arg) ||
-              (arg.type === 'Identifier' &&
-                isRecreatedOnRender(findVariable(scope, arg.name), scope)))
+              (typeof name === 'string' &&
+                isRecreatedOnRender(findVariable(scope, name), scope)))
           ) {
             report({node: arg, messageId: 'unstable'});
           }

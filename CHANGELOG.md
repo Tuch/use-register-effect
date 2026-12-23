@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5
+
+- `stable-args` also reports a variable built during render when the argument list has it with a type assertion, such as `[value!]` or `[value as Filters]`.
+
 ## 0.2.4
 
 - An outer function that returns `false`, `0` or `''` is skipped. Before, it threw a `TypeError`.
