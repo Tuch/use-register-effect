@@ -67,6 +67,7 @@ it('closes the connection on cleanup', () => {
 ## Rules
 
 - **Context**: setters, refs, callbacks, services. A change here does not re-run the effect. A primitive or an array here is a compile error: pass it in the arguments, or as `() => value` to [read it without re-running](#use-cases).
+- A hook of your own that wraps `useRegisterEffect` and takes any context needs the type `Context & CheckedContext<Context>` for it. `CheckedContext` is exported from the package.
 - **Arguments**: every value that should re-run the effect. They are its dependency array, compared with `Object.is`.
 - An effect sees the context of the render that started it, as a `useEffect` closure does.
 - The outer function, `context => …`, is called again when the context object or the effect function changes. With the same object, what the outer function creates lives between runs. A context built during render, as in the example, is a new object on every render unless React Compiler caches it, so do the work in the inner function.
