@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- New hook `useLatestCallback`: a function that never changes and always calls the callback of the latest render, for a listener or a timer that outlives the render that started it. It works the same in every React version from 18.
+- The README of 0.3.0 advised `useEffectEvent` from React 19.2. In 19.2 it keeps calling the first callback inside `memo` and `forwardRef`; React 19.3 fixed that. Use `useLatestCallback` instead.
+
 ## 0.3.0
 
 Types only: nothing changes at runtime, but code that compiled before may not compile now.

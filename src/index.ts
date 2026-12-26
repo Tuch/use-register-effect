@@ -1,5 +1,7 @@
 import {useEffect, useLayoutEffect, useRef} from 'react';
 
+export {useLatestCallback} from './useLatestCallback';
+
 export type EffectCleanup = (() => void) | void;
 
 export type Effect<Context, Args extends readonly unknown[]> = (

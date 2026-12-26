@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {renderToString} from 'react-dom/server';
 import {expect, it, vi} from 'vitest';
-import {useRegisterEffect} from 'use-register-effect';
+import {useLatestCallback, useRegisterEffect} from 'use-register-effect';
 
 it('renders on the server without running effects or warnings', () => {
   const consoleError = vi.spyOn(console, 'error');
@@ -9,7 +9,8 @@ it('renders on the server without running effects or warnings', () => {
   const startEffect = (context: {start: () => void}) => () => context.start();
 
   function Starter() {
-    useRegisterEffect({start})(startEffect, []);
+    const latestStart = useLatestCallback(start);
+    useRegisterEffect({start: latestStart})(startEffect, []);
 
     return <p>ready</p>;
   }

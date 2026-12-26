@@ -1,6 +1,7 @@
 import {
   type CheckedContext,
   type RegisterEffect,
+  useLatestCallback,
   useRegisterEffect,
 } from 'use-register-effect';
 
@@ -40,6 +41,9 @@ declare const storageKey: string | undefined;
 declare const ids: readonly string[];
 declare const untyped: any;
 
+declare function formatValue(value: number): string;
+declare function formatValue(value: string): number;
+
 export function useContextTypes() {
   useRegisterEffect({});
   useRegisterEffect({save, optionalSave, inputRef, form, untyped});
@@ -67,4 +71,30 @@ export function useGenericContext<Value, Args extends unknown[]>(
   callback: (...args: Args) => Value,
 ) {
   useRegisterEffect({valueRef, callback});
+}
+
+export function useLatestCallbackTypes() {
+  const parse: (text: string, radix?: number) => number =
+    useLatestCallback(parseInt);
+  const identity: <Value>(value: Value) => Value = useLatestCallback(
+    <Value>(value: Value) => value,
+  );
+
+  const isText = useLatestCallback(
+    (value: unknown): value is string => typeof value === 'string',
+  );
+  const format = useLatestCallback(formatValue);
+  const formatted: string = format(1);
+  const parsed: number = format('1');
+
+  // @ts-expect-error
+  useLatestCallback((id: number) => id)('1');
+  // @ts-expect-error
+  useLatestCallback(optionalSave);
+  useLatestCallback(() => optionalSave?.());
+
+  const pickText = (value: unknown): string | undefined =>
+    isText(value) ? value : undefined;
+
+  return {parse, identity, formatted, parsed, pickText};
 }
