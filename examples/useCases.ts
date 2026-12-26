@@ -32,3 +32,23 @@ export const trackNavigationEffect = (context: {
     previousPage = page;
   };
 };
+
+export const resetFormEffect =
+  (context: {isDirty: () => boolean; reset: (name: string) => void}) =>
+  (savedName: string) => {
+    if (!context.isDirty()) {
+      context.reset(savedName);
+    }
+  };
+
+export const listenForEscapeEffect =
+  (context: {handleEscape: () => void}) => () => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        context.handleEscape();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+
+    return () => document.removeEventListener('keydown', onKeyDown);
+  };

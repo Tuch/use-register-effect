@@ -3,12 +3,12 @@ import {createRoot} from 'react-dom/client';
 import {describe, expect, it, vi} from 'vitest';
 import {type RegisterEffect, useRegisterEffect} from 'use-register-effect';
 
-type LogContext = {name: string; log: (entry: string) => void};
+type LogContext = {name: () => string; log: (entry: string) => void};
 
 const logEffect = (context: LogContext) => (id: number) => {
-  context.log(`run ${id} with ${context.name}`);
+  context.log(`run ${id} with ${context.name()}`);
 
-  return () => context.log(`clean ${id} with ${context.name}`);
+  return () => context.log(`clean ${id} with ${context.name()}`);
 };
 
 function mountLogger() {
@@ -18,7 +18,7 @@ function mountLogger() {
 
   function Logger({name, id}: {name: string; id: number}) {
     const registerEffect = useRegisterEffect<LogContext>({
-      name,
+      name: () => name,
       log: entry => entries.push(entry),
     });
     registerEffects.push(registerEffect);
@@ -90,17 +90,20 @@ describe('useRegisterEffect', () => {
   });
 
   it('creates the effect again when the context is a new object', () => {
-    const contexts = [{name: 'first'}, {name: 'second'}] as const;
+    const contexts = [{name: () => 'first'}, {name: () => 'second'}] as const;
     const created = vi.fn();
-    const createdEffect = (context: {name: string}) => {
-      created(context.name);
+    const createdEffect = (context: {name: () => string}) => {
+      created(context.name());
 
       return (_id: number) => {};
     };
     const root = createRoot(document.createElement('div'));
 
     function Creator({index}: {index: 0 | 1}) {
-      useRegisterEffect<{name: string}>(contexts[index])(createdEffect, [1]);
+      useRegisterEffect<{name: () => string}>(contexts[index])(
+        createdEffect,
+        [1],
+      );
 
       return null;
     }
@@ -196,7 +199,7 @@ describe('useRegisterEffect', () => {
     const root = createRoot(document.createElement('div'));
 
     function TwoEffects({a, b}: {a: number; b: number}) {
-      const registerEffect = useRegisterEffect({name: 'shared', log});
+      const registerEffect = useRegisterEffect({name: () => 'shared', log});
       registerEffect(logEffect, [a]);
       registerEffect(logEffect, [b]);
 
@@ -235,7 +238,7 @@ describe('useRegisterEffect', () => {
     const root = createRoot(document.createElement('div'));
 
     function Logger() {
-      useRegisterEffect({name: 'strict', log})(logEffect, [1]);
+      useRegisterEffect({name: () => 'strict', log})(logEffect, [1]);
 
       return null;
     }

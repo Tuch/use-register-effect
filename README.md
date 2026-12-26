@@ -66,7 +66,7 @@ it('closes the connection on cleanup', () => {
 
 ## Rules
 
-- **Context**: setters, refs, callbacks, services. A change here does not re-run the effect.
+- **Context**: setters, refs, callbacks, services. A change here does not re-run the effect. A primitive or an array here is a compile error: pass it in the arguments, or as `() => value` to [read it without re-running](#use-cases).
 - **Arguments**: every value that should re-run the effect. They are its dependency array, compared with `Object.is`.
 - An effect sees the context of the render that started it, as a `useEffect` closure does.
 - The outer function, `context => …`, is called again when the context object or the effect function changes. With the same object, what the outer function creates lives between runs. A context built during render, as in the example, is a new object on every render unless React Compiler caches it, so do the work in the inner function.
@@ -112,6 +112,54 @@ export const autosaveEffect =
   };
 ```
 
+**Read a value without re-running.** Pass `isDirty: () => isDirty` in the context. The effect gets the value of the render that started it.
+
+```ts
+export const resetFormEffect =
+  (context: {isDirty: () => boolean; reset: (name: string) => void}) =>
+  (savedName: string) => {
+    if (!context.isDirty()) {
+      context.reset(savedName);
+    }
+  };
+```
+
+**Subscribe once, call the latest callback.** From React 19.2, wrap the callback in [`useEffectEvent`](https://react.dev/reference/react/useEffectEvent) and pass it in the context.
+
+```ts
+export const listenForEscapeEffect =
+  (context: {handleEscape: () => void}) => () => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        context.handleEscape();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+
+    return () => document.removeEventListener('keydown', onKeyDown);
+  };
+```
+
+```ts
+import {useEffectEvent} from 'react';
+import {useRegisterEffect} from 'use-register-effect';
+import {listenForEscapeEffect} from './useCases';
+
+export function useEscape(onEscape: () => void) {
+  const handleEscape = useEffectEvent(onEscape);
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- only an effect calls it
+  const registerEffect = useRegisterEffect({handleEscape});
+
+  registerEffect(listenForEscapeEffect, []);
+}
+```
+
+- `rules-of-hooks` does not allow passing an effect event on, so this line needs the `eslint-disable`. React Compiler skips a function with that comment, so keep it in a small hook like this one, not in the component.
+- Do not pass an effect event in the arguments: it is new on every render, so the effect re-runs every time.
+- In a cleanup it already sees the new render. What the cleanup must close or leave goes in the arguments.
+
+Before React 19.2, pass the callback in the arguments, wrapped in `useCallback`. The effect then subscribes again when the callback changes.
+
 **Remember something between runs.** Pass the same context object on every render, such as one created at module level. What the effect remembers is lost when React hides and re-shows the component; if it must survive, keep it in a ref or in the context.
 
 ```ts
@@ -138,7 +186,8 @@ export const trackNavigationEffect = (context: {
 
 ## Weaknesses
 
-- **Lint does not check the context.** If an effect reads a changing value from it, the effect does not re-run and `exhaustive-deps` stays silent. Pass that value as an argument.
+- **A changing object in the context goes unnoticed.** Types reject primitives and arrays there, but not an object with data, such as `{user}`. The effect does not re-run when it changes, and `exhaustive-deps` stays silent. Pass it as an argument.
+- **A callback in a long subscription goes stale.** A listener or a timer keeps calling the callback of the render that started the effect, as in `useEffect`, but `exhaustive-deps` does not warn. See [Subscribe once, call the latest callback](#use-cases).
 - **The React lint rules do not catch a conditional `registerEffect`.** The name does not start with `use`, so `rules-of-hooks` skips it. The [`top-level-call`](#lint-rules) rule reports it.
 - **React Compiler does not cache an object or array built during render and passed in the arguments.** The effect re-runs on every render, as it would without the compiler. Pass primitives or wrap the value in `useMemo`. The [`stable-args`](#lint-rules) rule reports the common cases.
 - **The outer function can run later.** Where `window` does not exist when the package is imported (a worker, a test that creates the DOM later), it runs in `useEffect`, right before the inner one, not in the layout phase.
@@ -148,7 +197,7 @@ export const trackNavigationEffect = (context: {
 
 - The value can be computed during render: compute it.
 - The code responds to a click or a submit: put it in the event handler.
-- You only need the latest props inside one effect: React 19.2 has [`useEffectEvent`](https://react.dev/reference/react/useEffectEvent), which lint understands.
+- You only need the latest props inside one effect and do not test it separately: plain `useEffect` with `useEffectEvent` (React 19.2) is shorter, and lint understands it.
 - The effect must run before paint: use `useLayoutEffect`. This library wraps `useEffect` only.
 
 ## Lint rules

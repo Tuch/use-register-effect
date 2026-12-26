@@ -3,6 +3,7 @@ import {
   autosaveEffect,
   playbackEffect,
   reportChangeEffect,
+  resetFormEffect,
   trackNavigationEffect,
 } from '../examples/useCases';
 
@@ -65,5 +66,16 @@ describe('trackNavigationEffect', () => {
       ['home', 'cart'],
       ['cart', 'checkout'],
     ]);
+  });
+});
+
+describe('resetFormEffect', () => {
+  it('resets the form only while it has no edits', () => {
+    const reset = vi.fn();
+
+    resetFormEffect({isDirty: () => true, reset})('edited');
+    resetFormEffect({isDirty: () => false, reset})('untouched');
+
+    expect(reset.mock.calls).toEqual([['untouched']]);
   });
 });

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+Types only: nothing changes at runtime, but code that compiled before may not compile now.
+
+- A primitive or an array in the context is a compile error, because the effect does not re-run when it changes. Pass it in the arguments, or as `() => value` to read it without re-running.
+- New type `CheckedContext`, for a hook that wraps `useRegisterEffect` and takes any context.
+- The README shows how to use `useEffectEvent` with this package, and names two limits: objects with data in the context, and callbacks that go stale in a long subscription.
+
 ## 0.2.6
 
 - The unpacked package is 28 kB instead of 220 kB: since 0.2.4 its types included a copy of ESLint's types.
