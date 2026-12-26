@@ -1,6 +1,6 @@
 {
   "name": "use-register-effect",
-  "version": "0.2.6",
+  "version": "0.3.0",
   "description": "Write React effects as plain functions you can test without React",
   "keywords": [
     "react",
